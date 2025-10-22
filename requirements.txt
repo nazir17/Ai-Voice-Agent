@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+sqlalchemy
+aiomysql
+pydantic
+python-dotenv
+pinecone
+google-cloud-speech
+google-cloud-texttospeech
+google-generativeai
+google-genai
+httpx
+langgraph
+retrying
+python-multipart
