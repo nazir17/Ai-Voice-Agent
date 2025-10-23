@@ -1,14 +1,11 @@
-import os
 from pinecone import Pinecone, ServerlessSpec
 from app.config import PINECONE_API_KEY, PINECONE_ENV
 
 INDEX_NAME = "voice-agent-index"
 
-# Initialize Pinecone client
 pc = Pinecone(api_key=PINECONE_API_KEY)
 
 def init_pinecone():
-    # Create index if not exists
     existing_indexes = [i.name for i in pc.list_indexes()]
     if INDEX_NAME not in existing_indexes:
         pc.create_index(
