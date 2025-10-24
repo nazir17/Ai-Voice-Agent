@@ -9,15 +9,15 @@ DB_PASSWORD: str = os.getenv("DB_PASSWORD")
 DB_HOST: str = os.getenv("DB_HOST", "localhost")
 DB_PORT: int = os.getenv("DB_PORT", "3306")
 DB_NAME: str = os.getenv("DB_NAME", "mydb")
-
-
-SQLALCHEMY_DATABASE_URI = (
-    f"mysql+aiomysql://{DB_USER}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-)
-
 PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
 PINECONE_ENV = os.getenv("PINECONE_ENV")
 GOOGLE_GENAI_API_KEY = os.getenv("GOOGLE_API_KEY")
 GOOGLE_PROJECT_ID = os.getenv("GOOGLE_PROJECT_ID")
 GOOGLE_APPLICATION_CREDENTIALS = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
 GCS_AUDIO_BUCKET = os.getenv("GCS_AUDIO_BUCKET")
+
+
+SQLALCHEMY_DATABASE_URI = (
+    f"mysql+aiomysql://{DB_USER}:{quote_plus(DB_PASSWORD)}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+)
+
