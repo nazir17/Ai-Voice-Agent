@@ -1,5 +1,5 @@
 from pinecone import Pinecone, ServerlessSpec
-from app.config import PINECONE_API_KEY, PINECONE_ENV
+from app.configs.config import PINECONE_API_KEY, PINECONE_ENV
 
 INDEX_NAME = "voice-agent-index"
 
