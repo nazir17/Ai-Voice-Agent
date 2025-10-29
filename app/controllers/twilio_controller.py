@@ -3,8 +3,10 @@ from fastapi.responses import Response
 from app.services.twilio_service import initiate_call, twilio_voice_instructions
 import base64
 import json
-from app.helpers.voice_helper import transcribe_audio_gcs, synthesize_text_to_audio_bytes
-from app.services.ai_service import get_gemini_reply
+import os
+from app.helpers.voice_helper import synthesize_text_to_audio_bytes
+from google.cloud import speech_v1p1beta1 as speech
+import google.generativeai as genai
 
 router = APIRouter(prefix="/twilio", tags=["Twilio"])
 
@@ -29,61 +31,79 @@ async def twilio_webhook(request: Request):
 @router.websocket("/stream")
 async def twilio_stream(ws: WebSocket):
     await ws.accept()
-    print("Twilio stream connected")
+    print("Twilio WebSocket connected")
 
-    pcm_buffer = bytearray()
-    conversation_buffer = ""
+    genai.configure(api_key = os.getenv("GOOGLE_API_KEY"))
+    model = genai.GenerativeModel("gemini-2.0-flash")
+
+    speech_client = speech.SpeechClient()
+    config = speech.RecognitionConfig(
+        encoding=speech.RecognitionConfig.AudioEncoding.MULAW,
+        sample_rate_hertz=8000,
+        language_code="en-US",
+    )
+
+    streaming_config = speech.StreamingRecognitionConfig(
+        config=config,
+        interim_results=True
+    )
+
+    requests = []
+    buffer = b""
+    conversation_context = ""
 
     try:
         while True:
             msg = await ws.receive_text()
-            data = json.loads(msg)
+            event = json.loads(msg)
 
-            event = data.get("event")
+            if event.get("event") == "media":
+                chunk = event["media"]["payload"]
+                audio_chunk = base64.b64decode(chunk)
+                buffer += audio_chunk
+                requests.append(speech.StreamingRecognizeRequest(audio_content=audio_chunk))
 
-            if event == "media":
-                payload = data["media"]["payload"]
-                chunk = base64.b64decode(payload)
-                pcm_buffer.extend(chunk)
-
-            elif event == "stop":
+            elif event.get("event") == "stop":
                 print("Stream stopped. Processing audio...")
+                if not buffer:
+                    print("No audio data received.")
+                    continue
 
-                wav_path = "/tmp/twilio_chunk.wav"
-                with open(wav_path, "wb") as f:
-                    f.write(pcm_buffer)
+                responses = speech_client.streaming_recognize(streaming_config, iter(requests))
+                user_text = ""
+                for response in responses:
+                    for result in response.results:
+                        if result.is_final:
+                            user_text += result.alternatives[0].transcript
 
-                try:
-                    transcription = await transcribe_audio_gcs(wav_path)
-                    print(f"User said: {transcription}")
-                except Exception as e:
-                    print(f"[ERROR] Transcription failed: {e}")
-                    transcription = ""
+                if user_text.strip():
+                    print(f"User said: {user_text}")
+                    conversation_context += f"User: {user_text}\nAssistant:"
 
-                if transcription:
-                    ai_reply = await get_gemini_reply(transcription)
-                    print(f"AI reply: {ai_reply}")
+                    ai_reply = model.generate_content(conversation_context).text
+                    print(f"AI: {ai_reply}")
 
                     audio_bytes = await synthesize_text_to_audio_bytes(ai_reply)
-                    audio_base64 = base64.b64encode(audio_bytes).decode("utf-8")
 
-                    await ws.send_json({
+                    await ws.send_text(json.dumps({
                         "event": "media",
-                        "streamSid": data.get("streamSid", "default"),
-                        "media": {"payload": audio_base64}
-                    })
+                        "media": {
+                            "track": "outbound",
+                            "payload": base64.b64encode(audio_bytes).decode("utf-8")
+                        }
+                    }))
 
-                pcm_buffer.clear()
+                    conversation_context += ai_reply + "\n"
 
-            elif event == "connected":
-                print("Twilio connected")
+                buffer = b""
+                requests = []
 
-            elif event == "start":
+            elif event.get("event") == "start":
                 print("Twilio started streaming")
 
     except Exception as e:
         print(f"Stream error: {e}")
     finally:
+        print("WebSocket closed")
         pass
-
 

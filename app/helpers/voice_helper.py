@@ -1,6 +1,6 @@
 from typing import Optional
 from google.cloud import speech_v1p1beta1 as speech
-from google.cloud import texttospeech
+from google.cloud import texttospeech, speech
 import google.generativeai as genai
 from app.configs.config import GOOGLE_GENAI_API_KEY
 
@@ -36,7 +36,7 @@ async def synthesize_text_to_audio_bytes(text: str) -> bytes:
             ssml_gender=texttospeech.SsmlVoiceGender.NEUTRAL
         )
         audio_config = texttospeech.AudioConfig(
-            audio_encoding=texttospeech.AudioEncoding.MP3
+            audio_encoding=texttospeech.AudioEncoding.MULAW
         )
         response = client.synthesize_speech(
             input=input_text,
@@ -77,3 +77,39 @@ def generate_reply(prompt: str) -> str:
     except Exception as e:
         print(f"[ERROR] Reply generation failed: {str(e)}")
         raise
+
+
+async def transcribe_streaming(audio_bytes: bytes) -> str:
+    client = speech.SpeechClient()
+    audio = speech.RecognitionAudio(content=audio_bytes)
+    config = speech.RecognitionConfig(
+        encoding=speech.RecognitionConfig.AudioEncoding.LINEAR16,
+        sample_rate_hertz=16000,
+        language_code="en-US",
+        enable_automatic_punctuation=True
+    )
+
+    response = client.recognize(config=config, audio=audio)
+    if response.results:
+        transcript = response.results[0].alternatives[0].transcript
+        return transcript.strip()
+    return ""
+
+async def tts_generate_audio(text: str) -> bytes:
+    tts_client = texttospeech.TextToSpeechClient()
+
+    synthesis_input = texttospeech.SynthesisInput(text=text)
+    voice_params = texttospeech.VoiceSelectionParams(
+        language_code="en-US",
+        name="en-US-Neural2-F"
+    )
+    audio_config = texttospeech.AudioConfig(
+        audio_encoding=texttospeech.AudioEncoding.LINEAR16
+    )
+
+    response = tts_client.synthesize_speech(
+        input=synthesis_input,
+        voice=voice_params,
+        audio_config=audio_config
+    )
+    return response.audio_content
